@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <!-- Blocks all network requests, so the chat cannot leave the browser -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
-<title>Vink's Chat Wrapped'</title>
+<title>Vink's Chat Wrapped</title>
 <style>
 :root{--ink:#1d1446;--paper:#fbf7ff}
 *{box-sizing:border-box;margin:0}
@@ -29,7 +29,7 @@ p{margin:8px 0}
 </head>
 <body>
 <header>
-<h1>Vink's Chat Wrapped'</h1>
+<h1>Vink's Chat Wrapped</h1>
 <p>Choose your exported WhatsApp .txt file.</p>
 <p><input type="file" id="file" accept=".txt,text/plain" aria-label="Chat export"> <select id="year" hidden aria-label="Year"></select></p>
 <p id="status" role="status">The app isn’t running here. Open this file in Chrome, Safari or Edge.</p>
@@ -131,10 +131,10 @@ function render(msgs){
   const people=topN(who,100),catch_=phrases(msgs);
 
   $('out').innerHTML=[
-    card('You lot sent',big(msgs.length.toLocaleString()+' messages')+`<p>across ${days.size} days. Longest daily streak: ${best} days.</p>`),
+    card('We sent',big(msgs.length.toLocaleString()+' messages')+`<p>across ${days.size} days. Longest daily streak: ${best} days.</p>`),
     card('Who talked the most',bars(people)),
-    card('The peak day',big(dayName(peak))+`<p>${peakN} messages in one day</p>`+bars(topN(peakWho))),
-    card('When the chat wakes up',big(hh(busiest))+'<p>is the busiest hour</p>'+bars(hours.map((v,h)=>[hh(h),v]))),
+    card('The busiest day',big(dayName(peak))+`<p>${peakN} messages in one day</p>`+bars(topN(peakWho))),
+    card('What time do we like to chat?',big(hh(busiest))+'<p>is the busiest hour</p>'+bars(hours.map((v,h)=>[hh(h),v]))),
     card('Days of the week',bars(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((d,i)=>[d,week[(i+1)%7]]))),
     card('Biggest months',bars(topN(months))),
     emo.size?card('Emoji leaderboard',bars(topN(emo,10))+people.map(([p])=>`<p class="person"><b>${esc(p)}</b> ${topN(myEmo.get(p)).map(e=>esc(e[0])).join(' ')}</p>`).join('')):'',
