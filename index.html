@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Blocks all network requests, so the chat cannot leave the browser -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Family Chat Wrapped</title>
+<style>
+:root{--ink:#1d1446;--paper:#fbf7ff}
+*{box-sizing:border-box;margin:0}
+body{font-family:"Avenir Next","Segoe UI",system-ui,sans-serif;background:var(--ink);color:var(--paper);line-height:1.4}
+section,header{padding:48px max(20px,calc(50% - 320px));color:var(--ink)}
+header{background:#ffd23f}
+h1{font-size:clamp(3rem,13vw,6rem);line-height:.95;letter-spacing:-.03em;margin-bottom:20px}
+h2{font-size:2rem;margin-bottom:20px}
+.big{font-size:clamp(2.6rem,11vw,5rem);font-weight:800;line-height:1;overflow-wrap:anywhere}
+section:nth-of-type(5n+1){background:#ff7ab6}
+section:nth-of-type(5n+2){background:#5ee6c5}
+section:nth-of-type(5n+3){background:#fbf7ff}
+section:nth-of-type(5n+4){background:#ff8f4a}
+section:nth-of-type(5n){background:#9db4ff}
+.row{display:grid;grid-template-columns:minmax(70px,30%) 1fr auto;gap:10px;align-items:center;margin:8px 0;font-weight:600;overflow-wrap:anywhere}
+.bar{height:22px;background:var(--ink);min-width:3px}
+.person{margin-top:20px;border-top:3px solid var(--ink);padding-top:10px;overflow-wrap:anywhere}
+input,select{font:inherit;padding:10px;background:var(--paper);color:var(--ink);border:3px solid var(--ink);max-width:100%}
+p{margin:8px 0}
+</style>
+</head>
+<body>
+<header>
+<h1>Family Chat Wrapped</h1>
+<p>Choose your exported WhatsApp .txt file. It’s read on this device and never uploaded.</p>
+<p><input type="file" id="file" accept=".txt,text/plain" aria-label="Chat export"> <select id="year" hidden aria-label="Year"></select></p>
+<p id="status" role="status"></p>
+</header>
+<main id="out"></main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const LINE=/^\[?(\d{1,2})[\/.](\d{1,2})[\/.](\d{2,4}),? (\d{1,2}):(\d{2})(?::\d{2})?\s?([ap]\.?m\.?)?(?:\]| -) (.*)$/i;
+const MEDIA=/<Media omitted>|(image|video|sticker|GIF|audio|document) omitted|\(file attached\)|<attached:/i;
+const SKIP=/end-to-end encrypted|this message was deleted|you deleted this message/i;
+const STOP=new Set("i a an the and or but to of in on at is it its it's im i'm you u we he she they me my your for so be was are am do did have has had that this not no yes yeah ok okay just with if can will what when how there here then than as up out get got one all from her his our them about would could".split(" "));
+let all=[];
+
+function parse(text){
+  const raw=[];let cur=null;
+  for(let line of text.split(/\r?\n/)){
+    line=line.replace(/[\u200e\u200f\u202a-\u202e]/g,'').replace(/[\u202f\u00a0]/g,' ');
+    const m=line.match(LINE);
+    if(m){
+      const i=m[7].indexOf(': ');
+      cur=i<0?null:{m,who:m[7].slice(0,i),text:m[7].slice(i+2)};
+      if(cur)raw.push(cur);
+    }else if(cur)cur.text+='\n'+line;
+  }
+  const us=raw.some(r=>+r.m[2]>12); // otherwise assume UK day/month
+  return raw.filter(r=>!SKIP.test(r.text)).map(r=>{
+    const [,a,b,y,h,min,ap]=r.m;
+    let hr=+h;if(ap)hr=hr%12+(/p/i.test(ap)?12:0);
+    const date=new Date(y.length<3?2000+ +y:+y,(us?a:b)-1,us?b:a,hr,+min);
+    const media=MEDIA.test(r.text);
+    return {who:r.who,date,media,text:media?'':r.text.replace(/<This message was edited>/g,'').replace(/https?:\/\/\S+/g,'').trim()};
+  });
+}
+
+const add=(map,k,n=1)=>map.set(k,(map.get(k)||0)+n);
+const top=(map,n=5)=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,n);
+const seg=new Intl.Segmenter();
+const emojis=t=>[...seg.segment(t)].map(s=>s.segment).filter(g=>/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(g)&&!/^[©®™]$/.test(g));
+const bars=(list)=>{const max=Math.max(1,...list.map(x=>x[1]));return list.map(([k,v])=>`<div class="row"><span>${esc(k)}</span><div><div class="bar" style="width:${v/max*100}%"></div></div><span>${v.toLocaleString()}</span></div>`).join('')};
+const card=(title,body)=>`<section><h2>${title}</h2>${body}</section>`;
+const big=s=>`<p class="big">${esc(s)}</p>`;
+const dayKey=d=>Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5;
+const dayName=k=>new Date(k*864e5).toLocaleDateString('en-GB',{timeZone:'UTC',weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+function phrases(msgs){
+  const total=new Map(),by=new Map();
+  for(const m of msgs){
+    const w=m.text.toLowerCase().replace(/’/g,"'").match(/[\p{L}\p{N}']+/gu)||[];
+    const seen=new Set();
+    for(let n=1;n<=4;n++)for(let i=0;i+n<=w.length;i++){
+      const g=w.slice(i,i+n);
+      if(g.every(x=>STOP.has(x))||(n===1&&g[0].length<3))continue;
+      seen.add(g.join(' '));
+    }
+    if(!by.has(m.who))by.set(m.who,new Map());
+    for(const p of seen){add(total,p);add(by.get(m.who),p)}
+  }
+  const out=new Map();
+  for(const [who,map] of by){
+    const ranked=[...map].filter(x=>x[1]>=3)
+      .map(([p,c])=>[p,c,c*(c/total.get(p))**2*(1+.6*(p.split(' ').length-1))])
+      .sort((a,b)=>b[2]-a[2]);
+    const pick=[];
+    for(const r of ranked){
+      if(!pick.some(q=>` ${q[0]} `.includes(` ${r[0]} `)||` ${r[0]} `.includes(` ${q[0]} `)))pick.push(r);
+      if(pick.length===3)break;
+    }
+    out.set(who,pick);
+  }
+  return out;
+}
+
+function render(msgs){
+  const who=new Map(),hours=Array(24).fill(0),week=Array(7).fill(0),days=new Map(),months=new Map(),emo=new Map(),starts=new Map(),media=new Map(),night=new Map(),early=new Map(),words=new Map(),myEmo=new Map();
+  let prev=null;
+  for(const m of msgs){
+    const h=m.date.getHours();
+    add(who,m.who);hours[h]++;week[m.date.getDay()]++;add(days,dayKey(m.date));
+    add(months,m.date.toLocaleDateString('en-GB',{month:'long',year:'numeric'}));
+    if(!prev||m.date-prev>216e5)add(starts,m.who);
+    prev=m.date;
+    if(m.media)add(media,m.who);
+    if(h<5)add(night,m.who);else if(h<8)add(early,m.who);
+    add(words,m.who,m.text.split(/\s+/).filter(Boolean).length);
+    if(!myEmo.has(m.who))myEmo.set(m.who,new Map());
+    for(const e of emojis(m.text)){add(emo,e);add(myEmo.get(m.who),e)}
+  }
+  const [peak,peakN]=top(days,1)[0];
+  const peakWho=new Map();msgs.filter(m=>dayKey(m.date)===peak).forEach(m=>add(peakWho,m.who));
+  let best=0,run=0,last=null;
+  for(const d of [...days.keys()].sort((a,b)=>a-b)){run=d===last+1?run+1:1;last=d;best=Math.max(best,run)}
+  const hh=h=>String(h).padStart(2,'0')+':00';
+  const busiest=hours.indexOf(Math.max(...hours));
+  const champ=(title,map,note)=>map.size?card(title,big(top(map,1)[0][0])+`<p>${top(map,1)[0][1].toLocaleString()} ${note}</p>`):'';
+  const people=top(who,100),catch_=phrases(msgs);
+
+  $('out').innerHTML=[
+    card('You lot sent',big(msgs.length.toLocaleString()+' messages')+`<p>across ${days.size} days. Longest daily streak: ${best} days.</p>`),
+    card('Who talked the most',bars(people)),
+    card('The peak day',big(dayName(peak))+`<p>${peakN} messages in one day</p>`+bars(top(peakWho))),
+    card('When the chat wakes up',big(hh(busiest))+'<p>is the busiest hour</p>'+bars(hours.map((v,h)=>[hh(h),v]))),
+    card('Days of the week',bars(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((d,i)=>[d,week[(i+1)%7]]))),
+    card('Biggest months',bars(top(months))),
+    emo.size?card('Emoji leaderboard',bars(top(emo,10))+people.map(([p])=>`<p class="person"><b>${esc(p)}</b> ${top(myEmo.get(p)).map(e=>esc(e[0])).join(' ')}</p>`).join('')):'',
+    card('Signature catchphrases',people.map(([p])=>`<div class="person"><b>${esc(p)}</b>${catch_.get(p).map(c=>`<p>“${esc(c[0])}” ×${c[1]}</p>`).join('')||'<p>Too unpredictable to pin down</p>'}</div>`).join('')),
+    champ('The conversation starter',starts,'times they broke 6+ hours of silence'),
+    champ('The night owl',night,'messages between midnight and 5am'),
+    champ('The early bird',early,'messages between 5am and 8am'),
+    champ('The photo dumper',media,'photos, videos, stickers and files'),
+    card('The essay writers',`<p>Average words per message</p>`+bars(people.map(([p,n])=>[p,Math.round(words.get(p)/Math.max(1,n-(media.get(p)||0))*10)/10]).sort((a,b)=>b[1]-a[1])))
+  ].join('');
+}
+
+function show(){
+  const y=$('year').value;
+  render(y?all.filter(m=>m.date.getFullYear()==y):all);
+}
+
+$('file').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  all=parse(await f.text()).sort((a,b)=>a.date-b.date);
+  $('out').innerHTML='';$('year').hidden=!all.length;
+  if(!all.length){$('status').textContent='No messages found. Export the chat from WhatsApp “Without media” and choose the .txt file (unzip it first if needed).';return}
+  const years=[...new Set(all.map(m=>m.date.getFullYear()))].reverse();
+  $('year').innerHTML=years.map(y=>`<option>${y}</option>`).join('')+'<option value="">All time</option>';
+  $('status').textContent='Done. Scroll down.';
+  show();
+};
+$('year').onchange=show;
+</script>
+</body>
+</html>
