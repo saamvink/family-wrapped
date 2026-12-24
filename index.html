@@ -69,7 +69,7 @@ function parse(text){
 }
 
 const add=(map,k,n=1)=>map.set(k,(map.get(k)||0)+n);
-const top=(map,n=5)=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,n);
+const topN=(map,n=5)=>[...map].sort((a,b)=>b[1]-a[1]).slice(0,n);
 const seg=window.Intl&&Intl.Segmenter?new Intl.Segmenter():{segment:t=>Array.from(t,c=>({segment:c}))};
 const emojis=t=>[...seg.segment(t)].map(s=>s.segment).filter(g=>/\p{Extended_Pictographic}|\p{Regional_Indicator}|\u20e3/u.test(g)&&!/^[©®™]$/.test(g));
 const bars=(list)=>{const max=Math.max(1,...list.map(x=>x[1]));return list.map(([k,v])=>`<div class="row"><span>${esc(k)}</span><div><div class="bar" style="width:${v/max*100}%"></div></div><span>${v.toLocaleString()}</span></div>`).join('')};
@@ -121,23 +121,23 @@ function render(msgs){
     if(!myEmo.has(m.who))myEmo.set(m.who,new Map());
     for(const e of emojis(m.text)){add(emo,e);add(myEmo.get(m.who),e)}
   }
-  const [peak,peakN]=top(days,1)[0];
+  const [peak,peakN]=topN(days,1)[0];
   const peakWho=new Map();msgs.filter(m=>dayKey(m.date)===peak).forEach(m=>add(peakWho,m.who));
   let best=0,run=0,last=null;
   for(const d of [...days.keys()].sort((a,b)=>a-b)){run=d===last+1?run+1:1;last=d;best=Math.max(best,run)}
   const hh=h=>String(h).padStart(2,'0')+':00';
   const busiest=hours.indexOf(Math.max(...hours));
-  const champ=(title,map,note)=>map.size?card(title,big(top(map,1)[0][0])+`<p>${top(map,1)[0][1].toLocaleString()} ${note}</p>`):'';
-  const people=top(who,100),catch_=phrases(msgs);
+  const champ=(title,map,note)=>map.size?card(title,big(topN(map,1)[0][0])+`<p>${topN(map,1)[0][1].toLocaleString()} ${note}</p>`):'';
+  const people=topN(who,100),catch_=phrases(msgs);
 
   $('out').innerHTML=[
     card('You lot sent',big(msgs.length.toLocaleString()+' messages')+`<p>across ${days.size} days. Longest daily streak: ${best} days.</p>`),
     card('Who talked the most',bars(people)),
-    card('The peak day',big(dayName(peak))+`<p>${peakN} messages in one day</p>`+bars(top(peakWho))),
+    card('The peak day',big(dayName(peak))+`<p>${peakN} messages in one day</p>`+bars(topN(peakWho))),
     card('When the chat wakes up',big(hh(busiest))+'<p>is the busiest hour</p>'+bars(hours.map((v,h)=>[hh(h),v]))),
     card('Days of the week',bars(['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'].map((d,i)=>[d,week[(i+1)%7]]))),
-    card('Biggest months',bars(top(months))),
-    emo.size?card('Emoji leaderboard',bars(top(emo,10))+people.map(([p])=>`<p class="person"><b>${esc(p)}</b> ${top(myEmo.get(p)).map(e=>esc(e[0])).join(' ')}</p>`).join('')):'',
+    card('Biggest months',bars(topN(months))),
+    emo.size?card('Emoji leaderboard',bars(topN(emo,10))+people.map(([p])=>`<p class="person"><b>${esc(p)}</b> ${topN(myEmo.get(p)).map(e=>esc(e[0])).join(' ')}</p>`).join('')):'',
     card('Signature catchphrases',people.map(([p])=>`<div class="person"><b>${esc(p)}</b>${catch_.get(p).map(c=>`<p>“${esc(c[0])}” ×${c[1]}</p>`).join('')||'<p>Too unpredictable to pin down</p>'}</div>`).join('')),
     champ('The conversation starter',starts,'times they broke 6+ hours of silence'),
     champ('The night owl',night,'messages between midnight and 5am'),
